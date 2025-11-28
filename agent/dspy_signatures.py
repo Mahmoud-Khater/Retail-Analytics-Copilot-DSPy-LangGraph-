@@ -82,7 +82,7 @@ Return ONLY the SQL query, nothing else.
         
         result = self.predictor(
             question=enhanced_prompt,
-            db_schema=schema[:],
+            db_schema=schema,
             constraints=constraints
         )
         
