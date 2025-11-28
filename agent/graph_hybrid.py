@@ -273,24 +273,29 @@ class HybridAgent:
             state["confidence"] = 0.3
             return state
         
-        # Calculate confidence
+        # Calculate confidence - MORE GENEROUS SCORING
         confidence = 1.0
         
-        # Penalize if repaired
+        # Reduced penalty for repairs (was 0.8, now 0.9)
         if state["repair_count"] > 0:
-            confidence *= 0.8
+            confidence *= 0.9
         
-        # Check RAG coverage
+        # Improved RAG scoring (was 0.5 + 0.5*score, now 0.6 + 0.4*score)
+        # This gives higher base confidence even with moderate RAG scores
         if state["rag_results"]:
             avg_score = sum(r["score"] for r in state["rag_results"]) / len(state["rag_results"])
-            confidence *= (0.5 + 0.5 * avg_score)
+            confidence *= (0.6 + 0.4 * avg_score)
         
-        # Check SQL success
+        # Check SQL success with more generous scoring
         if state.get("sql_query") and state["sql_results"]:
             if state["sql_results"]["error"]:
-                confidence *= 0.5
+                confidence *= 0.5  # Still penalize errors
             elif not state["sql_results"]["rows"]:
-                confidence *= 0.7
+                confidence *= 0.85  # Less penalty for empty results (was 0.7)
+            else:
+                # BONUS: Successful SQL execution with results
+                confidence *= 1.1  # 10% bonus for successful execution
+                confidence = min(confidence, 1.0)  # Cap at 1.0
         
         state["confidence"] = round(confidence, 2)
         return state

@@ -375,6 +375,262 @@ ORDER BY c.Country, TotalQuantity DESC"""
     ).with_inputs("question", "schema", "constraints")
     examples.append(ex25)
     
+    # ========================================
+    # RAG-ONLY EXAMPLES (26-35)
+    # ========================================
+    
+    # RAG 26: Product policy - Beverages
+    rag26 = dspy.Example(
+        question="What is the return policy for unopened Beverages?",
+        expected_route="rag",
+        expected_answer="14 days for unopened Beverages"
+    ).with_inputs("question")
+    examples.append(rag26)
+    
+    # RAG 27: Product policy - Perishables
+    rag27 = dspy.Example(
+        question="How many days do I have to return Dairy products?",
+        expected_route="rag",
+        expected_answer="3-7 days for perishables including Dairy"
+    ).with_inputs("question")
+    examples.append(rag27)
+    
+    # RAG 28: KPI definition - AOV
+    rag28 = dspy.Example(
+        question="How is Average Order Value (AOV) calculated?",
+        expected_route="rag",
+        expected_answer="AOV = SUM(UnitPrice * Quantity * (1 - Discount)) / COUNT(DISTINCT OrderID)"
+    ).with_inputs("question")
+    examples.append(rag28)
+    
+    # RAG 29: KPI definition - Gross Margin
+    rag29 = dspy.Example(
+        question="What is the formula for Gross Margin?",
+        expected_route="rag",
+        expected_answer="GM = SUM((UnitPrice - CostOfGoods) * Quantity * (1 - Discount))"
+    ).with_inputs("question")
+    examples.append(rag29)
+    
+    # RAG 30: Marketing calendar - Summer 1997
+    rag30 = dspy.Example(
+        question="When was the Summer Beverages 1997 campaign?",
+        expected_route="rag",
+        expected_answer="June 1-30, 1997"
+    ).with_inputs("question")
+    examples.append(rag30)
+    
+    # RAG 31: Marketing calendar - Winter 1997
+    rag31 = dspy.Example(
+        question="What products were promoted during Winter Classics 1997?",
+        expected_route="rag",
+        expected_answer="Dairy Products and Confections for holiday gifting"
+    ).with_inputs("question")
+    examples.append(rag31)
+    
+    # RAG 32: Product policy - Non-perishables
+    rag32 = dspy.Example(
+        question="What is the return window for non-perishable items?",
+        expected_route="rag",
+        expected_answer="30 days for non-perishables"
+    ).with_inputs("question")
+    examples.append(rag32)
+    
+    # RAG 33: Product policy - Opened beverages
+    rag33 = dspy.Example(
+        question="Can I return opened Beverages?",
+        expected_route="rag",
+        expected_answer="No returns for opened Beverages"
+    ).with_inputs("question")
+    examples.append(rag33)
+    
+    # RAG 34: Marketing calendar - Campaign focus
+    rag34 = dspy.Example(
+        question="Which categories were featured in the Summer Beverages campaign?",
+        expected_route="rag",
+        expected_answer="Beverages and Condiments"
+    ).with_inputs("question")
+    examples.append(rag34)
+    
+    # RAG 35: KPI - Cost approximation
+    rag35 = dspy.Example(
+        question="How should I approximate cost if CostOfGoods is missing?",
+        expected_route="rag",
+        expected_answer="Use category-level average and document your approach"
+    ).with_inputs("question")
+    examples.append(rag35)
+    
+    # ========================================
+    # HYBRID EXAMPLES (36-45)
+    # ========================================
+    
+    # HYBRID 36: Revenue during Summer Beverages campaign
+    hyb36 = dspy.Example(
+        question="Total revenue from Beverages during the Summer Beverages 1997 campaign",
+        schema=schema,
+        constraints='{"dates": ["1997-06-01", "1997-06-30"], "categories": ["Beverages"], "kpis": []}',
+        expected_route="hybrid",
+        expected_sql="""SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS TotalRevenue
+FROM "Order Details" od
+JOIN Orders o ON od.OrderID = o.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE c.CategoryName = 'Beverages' AND o.OrderDate BETWEEN '1997-06-01' AND '1997-06-30'"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb36)
+    
+    # HYBRID 37: Revenue during Winter Classics
+    hyb37 = dspy.Example(
+        question="Total revenue from Dairy Products and Confections during Winter Classics 1997",
+        schema=schema,
+        constraints='{"dates": ["1997-12-01", "1997-12-31"], "categories": ["Dairy Products", "Confections"], "kpis": []}',
+        expected_route="hybrid",
+        expected_sql="""SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS TotalRevenue
+FROM "Order Details" od
+JOIN Orders o ON od.OrderID = o.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE c.CategoryName IN ('Dairy Products', 'Confections') 
+  AND o.OrderDate BETWEEN '1997-12-01' AND '1997-12-31'"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb37)
+    
+    # HYBRID 38: Category performance during Summer campaign
+    hyb38 = dspy.Example(
+        question="Which category had highest sales during Summer Beverages 1997",
+        schema=schema,
+        constraints='{"dates": ["1997-06-01", "1997-06-30"], "categories": [], "kpis": []}',
+        expected_route="hybrid",
+        expected_sql="""SELECT c.CategoryName, SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue
+FROM "Order Details" od
+JOIN Orders o ON od.OrderID = o.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE o.OrderDate BETWEEN '1997-06-01' AND '1997-06-30'
+GROUP BY c.CategoryID, c.CategoryName
+ORDER BY Revenue DESC
+LIMIT 1"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb38)
+    
+    # HYBRID 39: AOV for Beverages category
+    hyb39 = dspy.Example(
+        question="What is the AOV for Beverages category orders in 2013 using KPI definition?",
+        schema=schema,
+        constraints='{"dates": ["2013-01-01", "2013-12-31"], "categories": ["Beverages"], "kpis": ["AOV"]}',
+        expected_route="hybrid",
+        expected_sql="""SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) / COUNT(DISTINCT o.OrderID) AS AOV
+FROM Orders o
+JOIN "Order Details" od ON o.OrderID = od.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE c.CategoryName = 'Beverages' AND o.OrderDate BETWEEN '2013-01-01' AND '2013-12-31'"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb39)
+    
+    # HYBRID 40: Returnable vs non-returnable revenue
+    hyb40 = dspy.Example(
+        question="Revenue from products with 30-day return policy vs perishables in 2013",
+        schema=schema,
+        constraints='{"dates": ["2013-01-01", "2013-12-31"], "categories": [], "kpis": []}',
+        expected_route="hybrid",
+        expected_sql="""SELECT 
+    CASE 
+        WHEN c.CategoryName IN ('Produce', 'Seafood', 'Dairy Products') THEN 'Perishable (3-7 days)'
+        ELSE 'Non-Perishable (30 days)'
+    END AS ReturnPolicy,
+    SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS Revenue
+FROM "Order Details" od
+JOIN Orders o ON od.OrderID = o.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE o.OrderDate BETWEEN '2013-01-01' AND '2013-12-31'
+GROUP BY ReturnPolicy"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb40)
+    
+    # HYBRID 41: Campaign effectiveness
+    hyb41 = dspy.Example(
+        question="Did Condiments sales increase during Summer Beverages 1997 campaign?",
+        schema=schema,
+        constraints='{"dates": ["1997-06-01", "1997-06-30"], "categories": ["Condiments"], "kpis": []}',
+        expected_route="hybrid",
+        expected_sql="""SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS CampaignRevenue
+FROM "Order Details" od
+JOIN Orders o ON od.OrderID = o.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE c.CategoryName = 'Condiments' AND o.OrderDate BETWEEN '1997-06-01' AND '1997-06-30'"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb41)
+    
+    # HYBRID 42: Gross margin by category using KPI
+    hyb42 = dspy.Example(
+        question="Calculate gross margin for each category in 2013 using KPI formula",
+        schema=schema,
+        constraints='{"dates": ["2013-01-01", "2013-12-31"], "categories": [], "kpis": ["GrossMargin"]}',
+        expected_route="hybrid",
+        expected_sql="""SELECT c.CategoryName,
+    SUM((od.UnitPrice - (od.UnitPrice * 0.7)) * od.Quantity * (1 - od.Discount)) AS GrossMargin
+FROM "Order Details" od
+JOIN Orders o ON od.OrderID = o.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE o.OrderDate BETWEEN '2013-01-01' AND '2013-12-31'
+GROUP BY c.CategoryID, c.CategoryName
+ORDER BY GrossMargin DESC"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb42)
+    
+    # HYBRID 43: Holiday campaign AOV
+    hyb43 = dspy.Example(
+        question="AOV during Winter Classics 1997 campaign using KPI definition",
+        schema=schema,
+        constraints='{"dates": ["1997-12-01", "1997-12-31"], "categories": [], "kpis": ["AOV"]}',
+        expected_route="hybrid",
+        expected_sql="""SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) / COUNT(DISTINCT o.OrderID) AS AOV
+FROM Orders o
+JOIN "Order Details" od ON o.OrderID = od.OrderID
+WHERE o.OrderDate BETWEEN '1997-12-01' AND '1997-12-31'"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb43)
+    
+    # HYBRID 44: Gross margin for top customer using KPI
+    hyb44 = dspy.Example(
+        question="Top customer by gross margin in 2013 per KPI definition",
+        schema=schema,
+        constraints='{"dates": ["2013-01-01", "2013-12-31"], "categories": [], "kpis": ["GrossMargin"]}',
+        expected_route="hybrid",
+        expected_sql="""SELECT c.CompanyName, SUM((od.UnitPrice - (od.UnitPrice * 0.7)) * od.Quantity * (1 - od.Discount)) AS GrossMargin
+FROM Customers c
+JOIN Orders o ON c.CustomerID = o.CustomerID
+JOIN "Order Details" od ON o.OrderID = od.OrderID
+WHERE o.OrderDate BETWEEN '2013-01-01' AND '2013-12-31'
+GROUP BY c.CustomerID, c.CompanyName
+ORDER BY GrossMargin DESC
+LIMIT 1"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb44)
+    
+    # HYBRID 45: Beverages revenue with return policy context
+    hyb45 = dspy.Example(
+        question="Revenue from returnable Beverages (unopened, 14-day policy) in 2013",
+        schema=schema,
+        constraints='{"dates": ["2013-01-01", "2013-12-31"], "categories": ["Beverages"], "kpis": []}',
+        expected_route="hybrid",
+        expected_sql="""SELECT SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS ReturnableBeveragesRevenue
+FROM "Order Details" od
+JOIN Orders o ON od.OrderID = od.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Categories c ON p.CategoryID = c.CategoryID
+WHERE c.CategoryName = 'Beverages' AND o.OrderDate BETWEEN '2013-01-01' AND '2013-12-31'"""
+    ).with_inputs("question", "schema", "constraints")
+    examples.append(hyb45)
+    
+    print(f"\nCreated {len(examples)} total examples:")
+    print(f"  - SQL-only: 25 (examples 1-25)")
+    print(f"  - RAG-only: 10 (examples 26-35)")
+    print(f"  - Hybrid: 10 (examples 36-45)")
+    
     return examples
 
 
@@ -398,8 +654,15 @@ def test_module(module, examples, label=""):
     print(f"\n=== {label} ===")
     db_tool = SQLiteTool()
     valid_count = 0
+    total_sql_examples = 0
     
     for ex in examples:
+        # Skip RAG-only examples (they don't have schema/constraints)
+        if not hasattr(ex, 'schema') or not hasattr(ex, 'constraints'):
+            continue
+            
+        total_sql_examples += 1
+        
         try:
             # Call module correctly
             result = module(
@@ -415,7 +678,7 @@ def test_module(module, examples, label=""):
                 sql = str(result)
             
             print(f"\n❓ Question: {ex.question[:60]}")
-            print(f"📝 Generated SQL:\n{sql}\n")
+            print(f"📝 Generated SQL:\n{sql[:200]}...\n" if len(sql) > 200 else f"📝 Generated SQL:\n{sql}\n")
             
             # Test execution
             exec_result = db_tool.execute_query(sql)
@@ -431,7 +694,7 @@ def test_module(module, examples, label=""):
             print(f"\n❓ Question: {ex.question[:60]}")
             print(f"✗ EXCEPTION: {str(e)}")
     
-    return valid_count / len(examples) if examples else 0
+    return valid_count / total_sql_examples if total_sql_examples > 0 else 0
 
 
 def optimize_nl_to_sql():

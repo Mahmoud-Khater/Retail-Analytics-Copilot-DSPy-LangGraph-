@@ -24,9 +24,9 @@ class SynthesizerSignature(dspy.Signature):
     format_hint = dspy.InputField(desc="Required output format: int, float, dict, or list")
     rag_results = dspy.InputField(desc="Retrieved document chunks with IDs")
     sql_results = dspy.InputField(desc="SQL query results: columns and rows")
-    answer = dspy.OutputField(desc="Formatted answer matching format_hint exactly")
-    explanation = dspy.OutputField(desc="Brief 1-2 sentence explanation")
-    citations = dspy.OutputField(desc="Comma-separated list of table names and doc chunk IDs used")
+    answer = dspy.OutputField(desc="Formatted answer matching format_hint exactly. CRITICAL: Use field name 'answer' exactly, no typos.")
+    explanation = dspy.OutputField(desc="Brief 1-2 sentence explanation. CRITICAL: Use field name 'explanation' exactly, no typos or special characters.")
+    citations = dspy.OutputField(desc="Comma-separated list of table names and doc chunk IDs used. CRITICAL: Use field name 'citations' exactly.")
 
 
 class RouterModule(dspy.Module):
@@ -160,10 +160,13 @@ Return ONLY the SQL query, nothing else.
         if 'Order Details' in sql and '"Order Details"' not in sql:
             sql = sql.replace('Order Details', '"Order Details"')
         
-        # 5. Fix common BETWEEN typos
+        # Fix 4: BETWEEN typos (including new variants)
         sql = sql.replace('BETWEWEN', 'BETWEEN')
         sql = sql.replace('BETWEDIR', 'BETWEEN')
         sql = sql.replace('BETWEN', 'BETWEEN')
+        sql = sql.replace('BETWEWS', 'BETWEEN')
+        # Fix BETWEWS WITH pattern
+        sql = sql.replace('BETWEWS WITH', 'BETWEEN')
         
         # 6. Fix COUNT(*) syntax errors
         sql = re.sub(r'COUNT\([a-zA-Z_]+\.\*\)', r'COUNT(*)', sql)
@@ -186,6 +189,10 @@ Return ONLY the SQL query, nothing else.
         sql = sql.replace('"Customers"', "Customers")
         sql = sql.replace('"Products"', "Products")
         
+        # Fix 10: Remove placeholder text
+        sql = sql.replace("YourCategoryHere", "Beverages")  # Common placeholder
+        sql = sql.replace("'YourCategoryHere'", "'Beverages'")
+        
         # Remove markdown code blocks
         if '```' in sql:
             lines = sql.split('\n')
@@ -207,7 +214,8 @@ class SynthesizerModule(dspy.Module):
     
     def __init__(self):
         super().__init__()
-        self.predictor = dspy.Predict(SynthesizerSignature)
+        # Use ChainOfThought for better reasoning and output formatting
+        self.predictor = dspy.ChainOfThought(SynthesizerSignature)
     
     def forward(self, question: str, format_hint: str, rag_results: str, sql_results: str):
         result = self.predictor(
@@ -217,8 +225,33 @@ class SynthesizerModule(dspy.Module):
             sql_results=sql_results
         )
         
+        # Extract fields with fallbacks for malformed LLM output
+        answer = self._extract_field(result, 'answer')
+        explanation = self._extract_field(result, 'explanation')
+        citations = self._extract_field(result, 'citations')
+        
         return {
-            'answer': result.answer,
-            'explanation': result.explanation,
-            'citations': result.citations
+            'answer': answer,
+            'explanation': explanation,
+            'citations': citations
         }
+    
+    def _extract_field(self, result, field_name: str) -> str:
+        """Extract field from result, handling malformed field names."""
+        # Try direct access first
+        if hasattr(result, field_name):
+            return str(getattr(result, field_name))
+        
+        # Try to find field with typos or formatting issues
+        # Common LLM errors: "explan=/text/ explanation", "explan=/Explanation/"
+        for attr in dir(result):
+            if attr.startswith('_'):
+                continue
+            
+            # Check if attribute name contains the field name
+            attr_lower = attr.lower().replace('/', '').replace('=', '').replace(' ', '')
+            if field_name in attr_lower:
+                return str(getattr(result, attr))
+        
+        # Return empty string if field not found
+        return ""
